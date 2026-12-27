@@ -24,3 +24,7 @@ android {
         jvmTarget = "17"
     }
 }
+
+dependencies {
+    implementation("fr.axl-lvy:stockfish-multiplatform-lite:0.2.0")
+}
