@@ -2,95 +2,36 @@ package com.superchess.assistant
 
 import android.app.Activity
 import android.os.Bundle
-import android.view.Gravity
-import android.widget.TextView
-import android.widget.LinearLayout
-
-class MainActivity : Activity() {
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(24, 24, 24, 24)
-        }
-
-        val title = TextView(this).apply {
-            text = "♟ SuperChess Assistant ♟"
-            textSize = 26f
-            gravity = Gravity.CENTER
-        }
-
-        val info = TextView(this).apply {
-            text = "Aplikasi berhasil dijalankan!\\n\\nPapan catur akan kita buat berikutnya."
-
-package com.superchess.assistant
-
-import android.app.Activity
-import android.os.Bundle
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.Paint
-import android.view.Gravity
-import android.view.MotionEvent
+import android.graphics.Color
 import android.view.View
-import android.widget.Button
+import android.view.MotionEvent
 import android.widget.LinearLayout
 import android.widget.TextView
-import kotlin.math.abs
+import android.widget.Button
+import android.widget.Toast
 
 class MainActivity : Activity() {
 
-    private lateinit var board: ChessBoard
+    private lateinit var boardView: ChessBoard
     private lateinit var status: TextView
-    private lateinit var rotateButton: Button
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        val layout = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(12, 12, 12, 12)
-        }
+        val layout = LinearLayout(this)
+        layout.orientation = LinearLayout.VERTICAL
+        layout.setPadding(12, 12, 12, 12)
 
-        val title = TextView(this).apply {
-            text = "♟ SUPERCHESS ASSISTANT ♟"
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setPadding(0, 12, 0, 12)
-        }
-
-        status = TextView(this).apply {
-            text = "Pilih bidak untuk memulai"
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setPadding(0, 8, 0, 8)
-        }
-
-        rotateButton = Button(this).apply {
-            text = "↻ Putar Papan"
-            setOnClickListener {
-                board.flipBoard()
-                status.text = if (board.flipped) {
-                    "Orientasi: Hitam di bawah"
-                } else {
-                    "Orientasi: Putih di bawah"
-                }
-            }
-        }
-
-        board = ChessBoard(this) { message ->
-            status.text = message
-        }
-
-        layout.addView(title)
-        layout.addView(rotateButton)
+        status = TextView(this)
+        status.textSize = 18f
+        status.text = "Giliran: Putih"
         layout.addView(status)
 
+        boardView = ChessBoard()
         layout.addView(
-            board,
+            boardView,
             LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 0,
@@ -98,400 +39,278 @@ class MainActivity : Activity() {
             )
         )
 
+        val controls = LinearLayout(this)
+
+        val rotate = Button(this)
+        rotate.text = "Putar 180°"
+        rotate.setOnClickListener {
+            boardView.rotated = !boardView.rotated
+            boardView.invalidate()
+        }
+
+        val reset = Button(this)
+        reset.text = "Reset"
+        reset.setOnClickListener {
+            boardView.reset()
+        }
+
+        controls.addView(rotate, LinearLayout.LayoutParams(0, -2, 1f))
+        controls.addView(reset, LinearLayout.LayoutParams(0, -2, 1f))
+        layout.addView(controls)
+
         setContentView(layout)
     }
-}
 
-class ChessBoard(
-    context: android.content.Context,
-    private val onStatus: (String) -> Unit
-) : View(context) {
+    inner class ChessBoard : View(this@MainActivity) {
 
-    private val pieces = arrayOf(
-        "rnbqkbnr".toCharArray(),
-        "pppppppp".toCharArray(),
-        "........".toCharArray(),
-        "........".toCharArray(),
-        "........".toCharArray(),
-        "........".toCharArray(),
-        "PPPPPPPP".toCharArray(),
-        "RNBQKBNR".toCharArray()
-    )
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
 
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val pieces = arrayOf(
+            charArrayOf('r','n','b','q','k','b','n','r'),
+            charArrayOf('p','p','p','p','p','p','p','p'),
+            charArrayOf('.','.','.','.','.','.','.','.'),
+            charArrayOf('.','.','.','.','.','.','.','.'),
+            charArrayOf('.','.','.','.','.','.','.','.'),
+            charArrayOf('.','.','.','.','.','.','.','.'),
+            charArrayOf('P','P','P','P','P','P','P','P'),
+            charArrayOf('R','N','B','Q','K','B','N','R')
+        )
 
-    private var selectedRow = -1
-    private var selectedCol = -1
+        var rotated = false
+        private var selectedRow = -1
+        private var selectedCol = -1
+        private var whiteTurn = true
+        private var whiteKingMoved = false
+        private var blackKingMoved = false
+        private val movedRooks = mutableSetOf<String>()
 
-    var flipped = false
-        private set
+        private val symbols = mapOf(
+            'K' to "♔", 'Q' to "♕",
+            'R' to "♖", 'B' to "♗",
+            'N' to "♘", 'P' to "♙",
+            'k' to "♚", 'q' to "♛",
+            'r' to "♜", 'b' to "♝",
+            'n' to "♞", 'p' to "♟"
+        )
 
-    private var whiteKingMoved = false
-    private var blackKingMoved = false
-    private var whiteLeftRookMoved = false
-    private var whiteRightRookMoved = false
-    private var blackLeftRookMoved = false
-    private var blackRightRookMoved = false
-
-    private val symbols = mapOf(
-        'K' to "♔", 'Q' to "♕",
-        'R' to "♖", 'B' to "♗",
-        'N' to "♘", 'P' to "♙",
-        'k' to "♚", 'q' to "♛",
-        'r' to "♜", 'b' to "♝",
-        'n' to "♞", 'p' to "♟"
-    )
-
-    fun flipBoard() {
-        flipped = !flipped
-        invalidate()
-    }
-
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-
-        val size = minOf(width, height).toFloat()
-        val cell = size / 8f
-        val left = (width - size) / 2f
-        val top = (height - size) / 2f
-
-        for (screenRow in 0..7) {
-            for (screenCol in 0..7) {
-
-                val row = if (flipped) 7 - screenRow else screenRow
-                val col = if (flipped) 7 - screenCol else screenCol
-
-                val x = left + screenCol * cell
-                val y = top + screenRow * cell
-
-                paint.color =
-                    if ((screenRow + screenCol) % 2 == 0)
-                        Color.rgb(238, 238, 210)
-                    else
-                        Color.rgb(118, 150, 86)
-
-                canvas.drawRect(x, y, x + cell, y + cell, paint)
-
-                if (row == selectedRow && col == selectedCol) {
-                    paint.color = Color.argb(110, 255, 220, 0)
-                    canvas.drawRect(x, y, x + cell, y + cell, paint)
-                }
-
-                val piece = pieces[row][col]
-
-                if (piece != '.') {
-                    paint.textSize = cell * 0.78f
-                    paint.textAlign = Paint.Align.CENTER
-                    paint.typeface =
-                        android.graphics.Typeface.create(
-                            "serif",
-                            android.graphics.Typeface.NORMAL
-                        )
-
-                    paint.color =
-                        if (piece.isUpperCase()) Color.WHITE
-                        else Color.BLACK
-
-                    canvas.drawText(
-                        symbols[piece] ?: "",
-                        x + cell / 2,
-                        y + cell * 0.79f,
-                        paint
-                    )
+        fun reset() {
+            val initial = arrayOf(
+                "rnbqkbnr", "pppppppp",
+                "........", "........",
+                "........", "........",
+                "PPPPPPPP", "RNBQKBNR"
+            )
+            for (r in 0..7) {
+                for (c in 0..7) {
+                    pieces[r][c] = initial[r][c]
                 }
             }
-        }
-    }
-
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        if (event.action == MotionEvent.ACTION_UP) {
-            performClick()
-
-            val size = minOf(width, height).toFloat()
-            val cell = size / 8f
-            val left = (width - size) / 2f
-            val top = (height - size) / 2f
-
-            val screenCol = ((event.x - left) / cell).toInt()
-            val screenRow = ((event.y - top) / cell).toInt()
-
-            if (screenRow !in 0..7 || screenCol !in 0..7) {
-                return true
-            }
-
-            val row = if (flipped) 7 - screenRow else screenRow
-            val col = if (flipped) 7 - screenCol else screenCol
-
-            handleTap(row, col)
+            whiteTurn = true
+            whiteKingMoved = false
+            blackKingMoved = false
+            movedRooks.clear()
+            selectedRow = -1
+            selectedCol = -1
+            status.text = "Giliran: Putih"
             invalidate()
         }
 
-        return true
-    }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
 
-    override fun performClick(): Boolean {
-        super.performClick()
-        return true
-    }
+            val size = minOf(width, height) / 8f
+            val left = (width - size * 8) / 2f
+            val top = (height - size * 8) / 2f
 
-    private fun handleTap(row: Int, col: Int) {
-        val piece = pieces[row][col]
+            for (r in 0..7) {
+                for (c in 0..7) {
+                    val rr = if (rotated) 7-r else r
+                    val cc = if (rotated) 7-c else c
 
-        if (selectedRow == -1) {
-            if (piece == '.') {
-                onStatus("Pilih bidak terlebih dahulu")
-                return
+                    paint.color =
+                        if ((r+c)%2 == 0) Color.rgb(238,238,210)
+                        else Color.rgb(118,150,86)
+
+                    canvas.drawRect(
+                        left+c*size, top+r*size,
+                        left+(c+1)*size, top+(r+1)*size,
+                        paint
+                    )
+
+                    if (rr == selectedRow && cc == selectedCol) {
+                        paint.color = Color.YELLOW
+                        paint.alpha = 120
+                        canvas.drawRect(
+                            left+c*size, top+r*size,
+                            left+(c+1)*size, top+(r+1)*size,
+                            paint
+                        )
+                        paint.alpha = 255
+                    }
+
+                    val piece = pieces[rr][cc]
+                    if (piece != '.') {
+                        paint.color = if (piece.isUpperCase())
+                            Color.WHITE else Color.BLACK
+                        paint.textSize = size * 0.75f
+                        paint.textAlign = Paint.Align.CENTER
+                        canvas.drawText(
+                            symbols[piece] ?: "",
+                            left+(c+0.5f)*size,
+                            top+(r+0.75f)*size,
+                            paint
+                        )
+                    }
+                }
             }
-
-            selectedRow = row
-            selectedCol = col
-            onStatus("Bidak dipilih: ${squareName(row, col)}")
-            return
         }
 
-        if (row == selectedRow && col == selectedCol) {
-            selectedRow = -1
-            selectedCol = -1
-            onStatus("Pilihan dibatalkan")
-            return
-        }
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if (event.action != MotionEvent.ACTION_UP) return true
 
-        if (piece != '.' &&
-            piece.isUpperCase() == pieces[selectedRow][selectedCol].isUpperCase()
-        ) {
-            selectedRow = row
-            selectedCol = col
-            onStatus("Bidak dipilih: ${squareName(row, col)}")
-            return
-        }
+            val size = minOf(width, height) / 8f
+            val left = (width-size*8)/2f
+            val top = (height-size*8)/2f
 
-        val fromRow = selectedRow
-        val fromCol = selectedCol
-        val movingPiece = pieces[fromRow][fromCol]
+            val c = ((event.x-left)/size).toInt()
+            val r = ((event.y-top)/size).toInt()
 
-        if (movingPiece == 'K' || movingPiece == 'k') {
-            if (abs(col - fromCol) == 2 && row == fromRow) {
-                if (tryCastle(fromRow, fromCol, row, col)) {
+            if (r !in 0..7 || c !in 0..7) return true
+
+            val row = if (rotated) 7-r else r
+            val col = if (rotated) 7-c else c
+
+            if (selectedRow == -1) {
+                val p = pieces[row][col]
+                if (p == '.') return true
+
+                if (p.isUpperCase() != whiteTurn) return true
+
+                selectedRow = row
+                selectedCol = col
+            } else {
+                val piece = pieces[selectedRow][selectedCol]
+
+                if (row == selectedRow && col == selectedCol) {
                     selectedRow = -1
                     selectedCol = -1
-                    invalidate()
-                    return
+                } else if (pieces[row][col] != '.' &&
+                    pieces[row][col].isUpperCase() == whiteTurn) {
+                    selectedRow = row
+                    selectedCol = col
+                } else if (canMove(selectedRow, selectedCol, row, col)) {
+                    movePiece(selectedRow, selectedCol, row, col)
+                    whiteTurn = !whiteTurn
+                    status.text = if (whiteTurn)
+                        "Giliran: Putih" else "Giliran: Hitam"
+                    selectedRow = -1
+                    selectedCol = -1
                 } else {
-                    onStatus("Rokade tidak memenuhi syarat!")
-                    return
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Langkah tidak valid",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
+            }
+
+            invalidate()
+            return true
+        }
+
+        private fun canMove(fr: Int, fc: Int, tr: Int, tc: Int): Boolean {
+            val p = pieces[fr][fc]
+            val dr = tr-fr
+            val dc = tc-fc
+
+            if (fr == tr && fc == tc) return false
+
+            val target = pieces[tr][tc]
+            if (target != '.' && target.isUpperCase() == p.isUpperCase())
+                return false
+
+            return when (p.lowercaseChar()) {
+                'p' -> {
+                    val dir = if (p.isUpperCase()) -1 else 1
+                    val start = if (p.isUpperCase()) 6 else 1
+                    if (dc == 0 && target == '.') {
+                        dr == dir || (fr == start &&
+                            dr == 2*dir &&
+                            pieces[fr+dir][fc] == '.')
+                    } else {
+                        kotlin.math.abs(dc) == 1 &&
+                            dr == dir && target != '.'
+                    }
+                }
+                'n' -> kotlin.math.abs(dr)*kotlin.math.abs(dc) == 2
+                'k' -> {
+                    if (kotlin.math.abs(dc) == 2 && dr == 0) {
+                        canCastle(p.isUpperCase(), dc)
+                    } else {
+                        kotlin.math.abs(dr) <= 1 &&
+                            kotlin.math.abs(dc) <= 1
+                    }
+                }
+                'r' -> (dr == 0 || dc == 0) && clearPath(fr,fc,tr,tc)
+                'b' -> kotlin.math.abs(dr) == kotlin.math.abs(dc) &&
+                    clearPath(fr,fc,tr,tc)
+                'q' -> (dr == 0 || dc == 0 ||
+                    kotlin.math.abs(dr) == kotlin.math.abs(dc)) &&
+                    clearPath(fr,fc,tr,tc)
+                else -> false
             }
         }
 
-        movePiece(fromRow, fromCol, row, col)
+        private fun clearPath(fr:Int, fc:Int, tr:Int, tc:Int): Boolean {
+            val dr = (tr-fr).compareTo(0)
+            val dc = (tc-fc).compareTo(0)
+            var r = fr+dr
+            var c = fc+dc
 
-        selectedRow = -1
-        selectedCol = -1
-        onStatus("Bidak dipindahkan ke ${squareName(row, col)}")
-    }
-
-    private fun tryCastle(
-        row: Int,
-        fromCol: Int,
-        targetRow: Int,
-        targetCol: Int
-    ): Boolean {
-
-        val white = pieces[row][fromCol] == 'K'
-
-        if (targetRow != row) return false
-        if (white && row != 7) return false
-        if (!white && row != 0) return false
-
-        val kingMoved = if (white) whiteKingMoved else blackKingMoved
-        if (kingMoved) return false
-
-        val short = targetCol == 6
-        val long = targetCol == 2
-
-        if (!short && !long) return false
-
-        val rookCol = if (short) 7 else 0
-        val rook = if (white) 'R' else 'r'
-
-        if (pieces[row][rookCol] != rook) return false
-
-        val rookMoved = when {
-            white && short -> whiteRightRookMoved
-            white && long -> whiteLeftRookMoved
-            !white && short -> blackRightRookMoved
-            else -> blackLeftRookMoved
-        }
-
-        if (rookMoved) return false
-
-        val emptyCols = if (short) {
-            listOf(5, 6)
-        } else {
-            listOf(1, 2, 3)
-        }
-
-        if (emptyCols.any { pieces[row][it] != '.' }) return false
-
-        val enemyWhite = !white
-
-        // Raja tidak boleh sedang skak.
-        if (isSquareAttacked(row, 4, enemyWhite)) return false
-
-        // Raja tidak boleh melewati petak yang diserang.
-        val transitCol = if (short) 5 else 3
-        if (isSquareAttacked(row, transitCol, enemyWhite)) return false
-
-        // Raja tidak boleh berakhir di petak yang diserang.
-        if (isSquareAttacked(row, targetCol, enemyWhite)) return false
-
-        // Pindahkan raja dan benteng.
-        pieces[row][4] = '.'
-        pieces[row][targetCol] = if (white) 'K' else 'k'
-
-        pieces[row][rookCol] = '.'
-        pieces[row][if (short) 5 else 3] = rook
-
-        if (white) {
-            whiteKingMoved = true
-        } else {
-            blackKingMoved = true
-        }
-
-        onStatus(
-            if (short) "Rokade pendek berhasil (O-O)!"
-            else "Rokade panjang berhasil (O-O-O)!"
-        )
-
-        return true
-    }
-
-    private fun isSquareAttacked(
-        targetRow: Int,
-        targetCol: Int,
-        byWhite: Boolean
-    ): Boolean {
-
-        for (r in 0..7) {
-            for (c in 0..7) {
-
-                val p = pieces[r][c]
-                if (p == '.') continue
-                if (p.isUpperCase() != byWhite) continue
-
-                val type = p.lowercaseChar()
-                val dr = targetRow - r
-                val dc = targetCol - c
-
-                when (type) {
-                    'p' -> {
-                        val direction = if (byWhite) -1 else 1
-                        if (dr == direction && abs(dc) == 1) return true
-                    }
-
-                    'n' -> {
-                        if ((abs(dr) == 2 && abs(dc) == 1) ||
-                            (abs(dr) == 1 && abs(dc) == 2)
-                        ) return true
-                    }
-
-                    'k' -> {
-                        if (maxOf(abs(dr), abs(dc)) == 1) return true
-                    }
-
-                    'b', 'r', 'q' -> {
-                        val diagonal = abs(dr) == abs(dc) && dr != 0
-                        val straight = (dr == 0) != (dc == 0)
-
-                        val valid = when (type) {
-                            'b' -> diagonal
-                            'r' -> straight
-                            else -> diagonal || straight
-                        }
-
-                        if (valid && pathClear(r, c, targetRow, targetCol)) {
-                            return true
-                        }
-                    }
-                }
+            while (r != tr || c != tc) {
+                if (pieces[r][c] != '.') return false
+                r += dr
+                c += dc
             }
+            return true
         }
 
-        return false
-    }
+        private fun canCastle(white:Boolean, dc:Int):Boolean {
+            if (white && whiteKingMoved) return false
+            if (!white && blackKingMoved) return false
 
-    private fun pathClear(
-        r1: Int,
-        c1: Int,
-        r2: Int,
-        c2: Int
-    ): Boolean {
+            val row = if (white) 7 else 0
+            val rookCol = if (dc > 0) 7 else 0
+            val key = "$row-$rookCol"
 
-        val dr = (r2 - r1).compareTo(0)
-        val dc = (c2 - c1).compareTo(0)
+            if (key in movedRooks) return false
+            if (pieces[row][rookCol] != if (white) 'R' else 'r')
+                return false
 
-        var r = r1 + dr
-        var c = c1 + dc
-
-        while (r != r2 || c != c2) {
-            if (pieces[r][c] != '.') return false
-            r += dr
-            c += dc
+            val range = if (dc > 0) 5..6 else 1..3
+            return range.all { pieces[row][it] == '.' }
         }
 
-        return true
-    }
+        private fun movePiece(fr:Int, fc:Int, tr:Int, tc:Int) {
+            val piece = pieces[fr][fc]
 
-    private fun movePiece(
-        fromRow: Int,
-        fromCol: Int,
-        toRow: Int,
-        toCol: Int
-    ) {
-        val piece = pieces[fromRow][fromCol]
+            if (piece.lowercaseChar() == 'k' && kotlin.math.abs(tc-fc) == 2) {
+                val rookCol = if (tc > fc) 7 else 0
+                val newRookCol = if (tc > fc) tc-1 else tc+1
+                pieces[tr][newRookCol] = pieces[fr][rookCol]
+                pieces[fr][rookCol] = '.'
+            }
 
-        if (piece == 'K') whiteKingMoved = true
-        if (piece == 'k') blackKingMoved = true
+            if (piece == 'K') whiteKingMoved = true
+            if (piece == 'k') blackKingMoved = true
 
-        if (piece == 'R' && fromRow == 7 && fromCol == 0)
-            whiteLeftRookMoved = true
-wc -l app/src/main/java/com/superchess/assistant/MainActivity.kt
-        if (piece == 'R' && fromRow == 7 && fromCol == 7)
-            whiteRightRookMoved = true
+            if (piece.lowercaseChar() == 'r') {
+                movedRooks.add("$fr-$fc")
+            }
 
-        if (piece == 'r' && fromRow == 0 && fromCol == 0)
-            blackLeftRookMoved = true
-
-        if (piece == 'r' && fromRow == 0 && fromCol == 7)
-            blackRightRookMoved = true
-
-        pieces[toRow][toCol] = piece
-        pieces[fromRow][fromCol] = '.'
-    }
-wc -l app/src/main/java/com/superchess/assistant/MainActivity.kt
-
-    private fun squareName(row: Int, col: Int): String {
-        return "${'a' + col}${8 - row}"
+            pieces[tr][tc] = piece
+            pieces[fr][fc] = '.'
+        }
     }
 }
-
-            textSize = 18f
-            gravity = Gravity.CENTER
-            setPadding(0, 30, 0, 0)
-        }
-
-        layout.addView(title)
-        layout.addView(info)
-        setContentView(layout)
-    }
-}
-gradle assembleDebug
-ls -lh app/build/outputs/apk/debug/
-
-cat app/src/main/java/com/superchess/assistant/MainActivity.kt
-
-wc -l app/src/main/java/com/superchess/assistant/MainActivity.kt
-
-pwd
-
 
